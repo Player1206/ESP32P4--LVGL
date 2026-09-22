@@ -15,7 +15,9 @@ CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 CONFIG_CACHE_L2_CACHE_256KB=y
-CONFIG_CACHE_L2_CACHE_LINE_128B=y
+# 【必须 64 字节】L2 cache 行大小决定了 SDMMC 对 PSRAM 缓冲区的对齐要求，
+# 必须与 ESP-Hosted 的 64 字节缓冲区对齐要求一致，详见下方 ESP-Hosted 段说明。
+CONFIG_CACHE_L2_CACHE_LINE_64B=y
 
 # System
 CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT=y
@@ -64,16 +66,18 @@ CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 CONFIG_SLAVE_IDF_TARGET_ESP32C6=y
 CONFIG_ESP_HOSTED_P4_DEV_BOARD_FUNC_BOARD=y
 CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE=n
-# 【重要】SDIO 传输缓冲区必须留在内部 DMA RAM，禁止放 PSRAM。
-# 原因（已在本项目实测定位）：
-#   1. ESP-Hosted 以 64 字节对齐从 PSRAM 申请传输缓冲区（HOSTED_MEM_ALIGNMENT_64）
-#   2. ESP32-P4 在 L2 cache 行 128 字节时，SDMMC 驱动要求 PSRAM 缓冲区按 128 字节对齐
-#      （sdmmc_host_check_buffer_alignment：外部 RAM 用 cache 行大小作为对齐要求）
-#   3. 64 字节对齐但非 128 字节对齐的缓冲区被判非法，sdmmc_io_write_blocks 返回
-#      ESP_ERR_INVALID_ARG(258)
-#   4. 重试 2 次仍失败 -> "Unrecoverable host sdio state" -> TRANSPORT_FAILURE -> 链路崩溃
-# 现象特征：轻度流量（MQTT）正常，一旦有 HTTPS/TLS 大数据量就崩；关闭本项后链路稳定。
-CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=n
+# SDIO 传输缓冲区放到 PSRAM 以节省内部 DMA RAM —— 前提是 L2 cache 行必须是 64 字节。
+# 根因（本项目实测定位，两版配置都验证过）：
+#   1. ESP-Hosted 以固定 64 字节对齐申请传输缓冲区
+#      （sdio_drv.c 的 alignment_in_bytes = HOSTED_MEM_ALIGNMENT_64，transport_util.h 同理）
+#   2. SDMMC 驱动按“缓冲区所在内存的 cache 行”校验地址与长度对齐
+#      （sdmmc_host_check_buffer_alignment：PSRAM 取 L2 行，内部 RAM 取 L1 行 = 64）
+#   3. 若 L2 行 = 128，则 64 字节对齐的 PSRAM 缓冲区不合法，sdmmc_io_write_blocks 返回
+#      ESP_ERR_INVALID_ARG(258)，重试 2 次后判定 "Unrecoverable host sdio state"
+#      -> TRANSPORT_FAILURE -> 链路崩溃（且 RESTART_ON_FAILURE=n 时不会自愈）
+#   4. 把 L2 行设为 64 后两边要求一致，PSRAM 缓冲区合法
+# 实测现象特征：L2=128 时轻度流量（MQTT）正常，一出现 HTTPS/TLS 大数据量就崩。
+CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
 
 # ==================== OTA ====================
 # 允许通过 HTTP 下载固件（仅限内网联调；正式发布应改用 HTTPS + 证书校验）
