@@ -316,6 +316,53 @@ print('Font replacement done.')
 
 ---
 
+## 5. OTA 固件升级
+
+设备每次上电联网后自动拉取一次 `manifest.json`，与自身版本比对；版本不同则通过 HTTPS 下载新固件写入另一个分区并重启（A/B 双槽 + 自动回滚）。全程无需人工干预，失败不影响当前固件运行。
+
+### 5.1 工作链路
+
+```
+上电 → UI 就绪 → ota_confirm_running_image()     ← 确认本固件可用，关闭自动回滚
+     → 联网拿到 IP → ota_start_check_task()
+          → GET https://<PC_IP>:8443/manifest.json
+          → 版本不同？→ GET /firmware/<file> → 写入另一个槽 → 切换启动分区 → 重启
+```
+
+### 5.2 分区与回滚
+
+| 分区 | 偏移 | 大小 | 用途 |
+|------|------|------|------|
+| otadata | 0xf000 | 8K | OTA 状态与启动指针 |
+| ota_0 | 0x20000 | 5M | A 槽 |
+| ota_1 | 0x520000 | 5M | B 槽 |
+
+新固件首次启动处于 `PENDING_VERIFY`，必须由 `ota_confirm_running_image()` 确认后才转为 `VALID`；未确认就重启，bootloader 会自动回滚到旧槽。确认点选在"UI 就绪"而非"网络连通"，是为了避免现场无网时新固件被反复回滚。
+
+### 5.3 发版流程
+
+服务只需启动一次并保持运行，之后每次发版就是"改版本号 → 构建 → 发布"。
+
+```powershell
+python ota_server/ota_server.py             # 首次：启动服务（窗口保持开着）
+# 1) 改版本号：CMakeLists.txt 中 project(12_ESP32P4_TEST VERSION 1.0.1)
+idf.py build
+# 2) 发布（版本号自动读取；服务无需重启，manifest 实时生成）
+python ota_server/ota_server.py --publish
+# 3) 重启设备即自动升级
+```
+
+约定：带参数（`--gen-cert` / `--publish` / `--list`）只做那件事然后退出，不带参数才启动服务，避免发版时抢端口。首次使用、参数说明与排错见 `ota_server/README.md`。
+
+### 5.4 注意事项
+
+- `OTA_SERVER_BASE_URL` 配置在 `main/config/app_config_private.h`，**PC 换 IP 必须重新编译并烧写**
+- `ota_server/certs/server.crt` 必须入库（固件要嵌入它做校验），`server.key` 与 `firmware/*.bin` 已 gitignore
+- 换证书（`--force-cert`）后必须重新编译烧写，否则设备会因证书不匹配而中止升级
+- 回滚验证用的"缺陷固件"验证完要立刻从 `firmware/` 删除，否则设备会陷入"升级→回滚"循环
+
+---
+
 ## 附录：目录结构
 
 ```
@@ -335,6 +382,8 @@ print('Font replacement done.')
 │   ├── network/
 │   │   ├── wifi_hosted.c/h          # Wi-Fi Hosted 模式
 │   │   └── mqtt.c/h                 # MQTT 客户端 + 请求/响应管理
+│   ├── ota/
+│   │   └── ota_update.c/h           # ★ OTA 升级：版本比对 + HTTPS 下载 + 回滚确认
 │   ├── config/
 │   │   ├── app_config.h             # 配置总头文件（含默认占位值）
 │   │   ├── app_config_private.h     # ★ 敏感配置（WiFi/MQTT凭证，已gitignore）
@@ -347,6 +396,13 @@ print('Font replacement done.')
 │           ├── setup_scr_*.c        # 各屏幕布局
 │           ├── guider_fonts/        # 代码引用的字体文件（需替换脚本）
 │           └── guider_customer_fonts/ # GUI Guider 生成的完整字体（替换源）
+
+ota_server/                           # OTA 固件分发（PC 端）
+├── ota_server.py                    # ★ HTTPS 服务 + 证书生成 + 固件发布
+├── README.md                        # 使用说明与排错
+├── certs/server.crt                 # 服务器证书（入库，固件内嵌它做校验）
+├── certs/server.key                 # 私钥（已 gitignore）
+└── firmware/*.bin                   # 待发布固件（已 gitignore）
 
 d:\python-project\mcp-mouse\
 ├── mqtt_server.py                   # ★ MQTT 请求路由 + action 分发

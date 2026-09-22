@@ -24,4 +24,8 @@
 #define MQTT_TOPIC_REQ       "clothing/req"
 #define MQTT_TOPIC_RESP      "clothing/resp"
 
+/* ======================== OTA 升级配置 ======================== */
+/* 运行 ota_server/ota_server.py 时会打印这一行，把 IP 换成你 PC 的局域网地址 */
+#define OTA_SERVER_BASE_URL   "https://192.168.1.100:8443"
+
 #endif /* __APP_CONFIG_PRIVATE_H */
