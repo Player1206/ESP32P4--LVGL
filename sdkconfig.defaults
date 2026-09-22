@@ -64,8 +64,16 @@ CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 CONFIG_SLAVE_IDF_TARGET_ESP32C6=y
 CONFIG_ESP_HOSTED_P4_DEV_BOARD_FUNC_BOARD=y
 CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE=n
-# ESP32-P4 内部 DMA RAM 稀缺，SDIO 传输缓冲优先放 PSRAM，避免启动时 mempool 分配失败
-CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
+# 【重要】SDIO 传输缓冲区必须留在内部 DMA RAM，禁止放 PSRAM。
+# 原因（已在本项目实测定位）：
+#   1. ESP-Hosted 以 64 字节对齐从 PSRAM 申请传输缓冲区（HOSTED_MEM_ALIGNMENT_64）
+#   2. ESP32-P4 在 L2 cache 行 128 字节时，SDMMC 驱动要求 PSRAM 缓冲区按 128 字节对齐
+#      （sdmmc_host_check_buffer_alignment：外部 RAM 用 cache 行大小作为对齐要求）
+#   3. 64 字节对齐但非 128 字节对齐的缓冲区被判非法，sdmmc_io_write_blocks 返回
+#      ESP_ERR_INVALID_ARG(258)
+#   4. 重试 2 次仍失败 -> "Unrecoverable host sdio state" -> TRANSPORT_FAILURE -> 链路崩溃
+# 现象特征：轻度流量（MQTT）正常，一旦有 HTTPS/TLS 大数据量就崩；关闭本项后链路稳定。
+CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=n
 
 # ==================== OTA ====================
 # 允许通过 HTTP 下载固件（仅限内网联调；正式发布应改用 HTTPS + 证书校验）
