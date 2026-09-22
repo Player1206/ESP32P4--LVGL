@@ -61,7 +61,8 @@ curl -k -o test.bin https://127.0.0.1:8443/firmware/12_ESP32P4_TEST_1.0.1.bin
 | 现象 | 原因 |
 |------|------|
 | 设备日志 `certificate verify failed` | 固件里的证书和服务器的不是同一张：跑 `--gen-cert` 后重新编译烧写 |
-| 设备日志连不上服务器 | 本机 IP 变了，重新运行脚本并把打印出的 `#define OTA_SERVER_BASE_URL ...` 更新到 `app_config_private.h` 后重新编译 |
+| 设备日志 `ESP_ERR_HTTP_CONNECT` / 脚本收不到任何请求 | **写的 IP 与设备不在同一网段**（多网卡最常见：脚本按默认路由选了有线网卡，设备却在无线的网段）。对照设备日志里的 `Got IP`，用 `--ip` 指定同网段地址，重新编译烧写 |
+| 之前能升级，过几天又连不上 | 本机 DHCP 续租换了 IP：重跑脚本复制新的 `#define OTA_SERVER_BASE_URL ...` 后重新编译烧写。想彻底避免就在路由器上给 PC 保留固定 IP |
 | 设备完全连不上、脚本也没收到请求 | Windows 防火墙拦了入站：控制面板 → Windows Defender 防火墙 → 允许应用通过防火墙 → 勾选 python 的“专用网络” |
 | 启动服务报“无法监听 8443/端口被占用” | 已有一个 `ota_server.py` 在跑，先停掉它，或改用 `--port` |
 | `curl` 报证书错误 | 自签名证书的正常现象，加 `-k` |

@@ -77,6 +77,27 @@ def lan_ip() -> str:
         sock.close()
 
 
+def local_ipv4_candidates() -> list[str]:
+    """
+    列出本机所有可用 IPv4 地址。
+    多网卡（有线 + 无线 + 虚拟网卡）时，出口网卡未必和设备在同一网段，
+    必须让使用者能看见全部候选并挑对的那个——否则设备根本连不上服务器。
+    """
+    addrs: list[str] = []
+    primary = lan_ip()
+    if primary and primary != "127.0.0.1":
+        addrs.append(primary)
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip not in addrs:
+                addrs.append(ip)
+    except OSError:
+        pass
+    usable = [ip for ip in addrs if not ip.startswith("127.") and not ip.startswith("169.254.")]
+    return usable or ["127.0.0.1"]
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as f:
@@ -131,7 +152,7 @@ def file_fingerprint(path: Path) -> str:
 
 # ======================== 证书 ========================
 
-def ensure_cert(force: bool = False) -> bool:
+def ensure_cert(force: bool = False, ip: str | None = None) -> bool:
     """确保存在自签名证书。返回 True 表示本次新生成（固件必须重新编译才能匹配）"""
     CERT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -148,7 +169,7 @@ def ensure_cert(force: bool = False) -> bool:
     except ImportError:
         sys.exit("缺少 cryptography 模块，请先执行：pip install cryptography")
 
-    ip = lan_ip()
+    ip = ip or lan_ip()
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = issuer = x509.Name([
         x509.NameAttribute(NameOID.COUNTRY_NAME, "CN"),
@@ -357,6 +378,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"监听端口（默认 {DEFAULT_PORT}）")
     parser.add_argument("--bind", default=DEFAULT_BIND, help=f"监听地址（默认 {DEFAULT_BIND}）")
+    parser.add_argument("--ip", default=None,
+                        help="对外宣告的本机 IP；多网卡时指定与设备同网段的那个（默认取默认路由出口网卡）")
     parser.add_argument("--dir", type=Path, default=DEFAULT_FIRMWARE_DIR, help="固件存放目录（默认 ota_server/firmware）")
     parser.add_argument("--build-bin", type=Path, default=DEFAULT_BUILD_BIN, help="--publish 的源文件")
     parser.add_argument("--gen-cert", action="store_true", help="生成自签名证书（已存在则跳过）")
@@ -378,7 +401,7 @@ def main() -> int:
     # 不带参数才进入服务循环。这样运行中的服务不会被新的 publish 抢端口。
     if args.gen_cert:
         rule("生成自签名证书")
-        created = ensure_cert(force=args.force_cert)
+        created = ensure_cert(force=args.force_cert, ip=args.ip)
         log("")
         if created:
             log("接下来：")
@@ -401,7 +424,7 @@ def main() -> int:
     rule("ESP32-P4 OTA 固件分发服务")
 
     log("[1/4] 检查证书")
-    if ensure_cert(force=args.force_cert):
+    if ensure_cert(force=args.force_cert, ip=args.ip):
         log("  ⚠ 本次自动生成了新证书：请重新执行 idf.py build flash，")
         log("    否则设备固件里的旧证书与服务器不匹配，升级会因校验失败而中止。")
 
@@ -432,17 +455,28 @@ def main() -> int:
         return 1
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
 
-    ip = lan_ip()
+    ip = args.ip or lan_ip()
     base_url = f"https://{ip}:{args.port}"
+    candidates = local_ipv4_candidates()
     log("")
     log("[4/4] 服务已启动")
     log(f"  监听：{args.bind}:{args.port}（TLS 1.2+）")
-    log(f"  本机局域网 IP：{ip}")
     log(f"  固件目录：{firmware_dir}")
     log(f"  端点：{base_url}/manifest.json · {base_url}/firmware/<file> · {base_url}/healthz")
     log("")
+    log("  ── 本机可用 IP（设备必须与其中一个同网段，否则永远连不上）──")
+    for cand in candidates:
+        mark = "   ← 当前使用（默认路由出口）" if cand == ip else ""
+        log(f"    {cand}{mark}")
+    if len(candidates) > 1:
+        log("  挑错网段是「设备连不上、脚本也收不到请求」的最常见原因：")
+        log("    对照设备串口日志里的 Got IP，选同网段的那个，例如：")
+        log("    python ota_server/ota_server.py --ip <与设备同网段的那个 IP>")
+    log("")
     log("  ── 把下面这行粘进 main/config/app_config_private.h（没有该文件就新建）──")
     log(f'  #define OTA_SERVER_BASE_URL "{base_url}"')
+    log("")
+    log("  改了这一行后必须重新编译烧写：idf.py build flash")
     log("")
     log("  自检（另开一个窗口）：")
     log(f"    curl -k {base_url}/manifest.json")

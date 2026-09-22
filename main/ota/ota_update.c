@@ -86,8 +86,8 @@ void ota_confirm_running_image(void)
     } else if (err == ESP_ERR_OTA_ROLLBACK_INVALID_STATE) {
         ESP_LOGI(TAG, "Not in pending-verify state, nothing to confirm");
     } else if (err == ESP_FAIL) {
-        /* otadata 为空（USB 首刷）时 IDF 会打印 "Running firmware is factory"，属正常 */
-        ESP_LOGI(TAG, "No valid otadata entry (USB flash), nothing to confirm");
+        /* otadata 无有效记录时 IDF 会打印 "Running firmware is factory"，属正常 */
+        ESP_LOGI(TAG, "No valid otadata entry, nothing to confirm");
     } else {
         ESP_LOGW(TAG, "Confirm failed: %s (firmware keeps running)", esp_err_to_name(err));
     }

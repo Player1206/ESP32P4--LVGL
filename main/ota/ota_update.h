@@ -19,8 +19,12 @@
  *
  * 必须在固件启动且关键功能（UI）就绪后调用一次。
  *
- * 注意：USB 首次烧写的设备 otadata 是空的，本函数会返回 ESP_FAIL 并由 IDF 打印
- * "Running firmware is factory"，这是正常现象，不要用 ESP_ERROR_CHECK 包裹。
+ * 注意：不要用 ESP_ERROR_CHECK 包裹本函数。这是"能确认就确认、不能确认也不影响运行"的
+ * 兜底操作，任何非成功的返回值都只记录日志。
+ *
+ * 实测行为：本项目的分区表没有 factory 分区，bootloader 在 otadata 为空时会自动写入一条
+ * 指向 ota_0、状态为 VALID 的记录（见 bootloader_utility.c 的 set_actual_ota_seq），
+ * 所以正常启动后本函数通常直接返回 ESP_OK。
  */
 void ota_confirm_running_image(void);
 

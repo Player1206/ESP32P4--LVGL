@@ -357,6 +357,7 @@ python ota_server/ota_server.py --publish
 ### 5.4 注意事项
 
 - `OTA_SERVER_BASE_URL` 配置在 `main/config/app_config_private.h`，**PC 换 IP 必须重新编译并烧写**
+- 该地址必须与设备**同一网段**：PC 有多张网卡（有线/无线/虚拟）时，脚本按默认路由打印的未必是对的，对照设备日志里的 `Got IP` 用 `--ip` 指定
 - `ota_server/certs/server.crt` 必须入库（固件要嵌入它做校验），`server.key` 与 `firmware/*.bin` 已 gitignore
 - 换证书（`--force-cert`）后必须重新编译烧写，否则设备会因证书不匹配而中止升级
 - 回滚验证用的"缺陷固件"验证完要立刻从 `firmware/` 删除，否则设备会陷入"升级→回滚"循环
