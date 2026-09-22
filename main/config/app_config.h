@@ -52,4 +52,18 @@
 #define MQTT_TOPIC_RESP      "clothing/resp"
 #endif
 
+/* ======================== OTA 升级配置 ======================== */
+/*
+ * OTA 服务器地址：PC 上运行 `python ota_server/ota_server.py` 时会打印出可直接
+ * 粘贴的那一行。下面的默认值只是占位符，实际值请写进 app_config_private.h 覆盖。
+ *
+ * 注意：
+ *   - 换 IP 必须重新编译并烧写固件（地址是编译期写死的）
+ *   - 端口要与脚本的 --port 一致，默认 8443
+ *   - 协议必须是 https，固件会用内嵌证书做真实校验
+ */
+#ifndef OTA_SERVER_BASE_URL
+#define OTA_SERVER_BASE_URL  "https://192.168.1.100:8443"
+#endif
+
 #endif /* __APP_CONFIG_H */

@@ -11,4 +11,6 @@ add_compile_options(-Wno-unused-function)
 # Only apply to C/C++ compilers, not assembler which doesn't support this flag.
 add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-msmall-data-limit=0>)
 
-project(12_ESP32P4_TEST)
+# VERSION 会被写入固件描述符（esp_app_get_description()->version），
+# OTA 升级时靠比较版本号判断是否需要下载新固件
+project(12_ESP32P4_TEST VERSION 1.0.3)

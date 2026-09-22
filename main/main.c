@@ -8,6 +8,7 @@
 #include "bsp/display_init.h"
 #include "network/wifi_hosted.h"
 #include "network/mqtt.h"
+#include "ota/ota_update.h"
 #include "gui_guider.h"
 #include "custom.h"
 #include "esp_sntp.h"
@@ -64,6 +65,9 @@ static void on_wifi_connected(void)
         sntp_inited = true;
         ESP_LOGI(TAG, "SNTP started (TZ=CST-8)");
     }
+
+    /* 首次拿到 IP 后检查固件更新；函数内部保证每次上电只执行一次 */
+    ota_start_check_task();
 }
 
 void app_main(void)
@@ -98,6 +102,9 @@ void app_main(void)
     custom_init(&guider_ui);
     ESP_LOGI(TAG, "UI OK");
     lvgl_unlock();
+
+    /* UI 已就绪，说明本固件可用：关闭"新固件未确认则回滚"的保护 */
+    ota_confirm_running_image();
 
     /* ======================== 2. 再初始化网络（异步） ======================== */
     wifi_hosted_set_connected_cb(on_wifi_connected);

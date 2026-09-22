@@ -12,3 +12,11 @@
 # ==================== 敏感配置（禁止提交！） ====================
 # 含 WiFi 密码、MQTT 凭证等真实值，仓库中只保留 app_config_private.h.example 模板
 /main/config/app_config_private.h
+
+# ==================== OTA ====================
+# 固件二进制是构建产物（2~3MB），不入库
+/ota_server/firmware/*.bin
+# 证书本体必须入库（固件要嵌入它做校验），私钥永不入库
+/ota_server/certs/*.key
+__pycache__/
+*.pyc

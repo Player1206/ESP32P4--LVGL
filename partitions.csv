@@ -1,5 +1,12 @@
 # Name,   Type, SubType, Offset,  Size, Flags
+#
+# 16MB flash 布局：nvs + otadata + phy_init + 双 OTA 槽(各 5M) + SPIFFS 资源区(4M)
+# 已移除 factory 分区：bootloader 在 otadata 为空时自动启动第一个 app 分区(ota_0)，
+# 相当于 factory 的保底作用；保留 factory 会挤掉一个 OTA 槽，无法做 A/B 升级。
+# otadata 必须是 0x2000，用于存放两个 OTA 槽的状态记录（VALID / PENDING_VERIFY / ...）。
 nvs,      data, nvs,     0x9000,  0x6000,
-phy_init, data, phy,     0xf000,  0x1000,
-factory,  app,  factory, ,        9M,
+otadata,  data, ota,     0xf000,  0x2000,
+phy_init, data, phy,     0x11000, 0x1000,
+ota_0,    app,  ota_0,   0x20000, 5M,
+ota_1,    app,  ota_1,   ,        5M,
 storage,  data, spiffs,  ,        4M,
