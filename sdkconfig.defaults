@@ -66,3 +66,10 @@ CONFIG_ESP_HOSTED_P4_DEV_BOARD_FUNC_BOARD=y
 CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE=n
 # ESP32-P4 内部 DMA RAM 稀缺，SDIO 传输缓冲优先放 PSRAM，避免启动时 mempool 分配失败
 CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
+
+# ==================== OTA ====================
+# 允许通过 HTTP 下载固件（仅限内网联调；正式发布应改用 HTTPS + 证书校验）
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+# A/B 回滚：新固件启动后必须在业务就绪时调用 esp_ota_mark_app_valid_cancel_rollback()
+# 确认自己可用，否则下次重启 bootloader 会自动退回旧固件
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
